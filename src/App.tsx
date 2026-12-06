@@ -174,6 +174,9 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingFirst, setPendingFirst] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<PermissionRequest[]>([]);
+  /** Başka bir süreçte (terminal, arka plan oturumu vb.) açık olan oturumlar. */
+  const [externalLive, setExternalLive] = useState<Set<string>>(new Set());
+  const externalLiveRef = useRef<Set<string>>(new Set());
   const [modal, setModal] = useState<"new" | "settings" | "import" | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Session | null>(null);
   /** Bekleyen klasör güven onayı; kararı bekleyen oturum açma akışı. */
@@ -881,6 +884,16 @@ export default function App() {
         const activities = await api.sessionActivity(current.settings, sessions);
         if (!alive) return;
         const byId = new Map(activities.map((item) => [item.id, item]));
+        // Uygulamanın kendi başlatmadığı bir süreç oturumu açık tutuyorsa not et.
+        const external = new Set(
+          activities
+            .filter((item) => (item.externalInteractive || item.externalHeadless) && !live.has(item.id))
+            .map((item) => item.id),
+        );
+        externalLiveRef.current = external;
+        setExternalLive((prev) =>
+          prev.size === external.size && [...external].every((id) => prev.has(id)) ? prev : external,
+        );
         const at = Date.now();
         setState((prev) => {
           if (!prev) return prev;
@@ -1346,6 +1359,13 @@ export default function App() {
           lastActivity: now(),
         }));
         return;
+      }
+      // Oturum başka bir süreçte açıksa mesaj ayrı bir süreçle gönderilir; açık
+      // olan süreç bunu görmez. Engellemeden uyar.
+      if (externalLiveRef.current.has(session.id)) {
+        showToast(
+          t("Bu oturum başka bir süreçte açık. Mesajın ayrı bir süreçle gönderilir; açık oturum bunu görmeyebilir."),
+        );
       }
       activeSessions.current.add(session.id);
       setRunning((prev) => new Set(prev).add(session.id));
@@ -2556,6 +2576,11 @@ export default function App() {
           onModelChange={(model) => updateSession(chatSession.id, { model })}
           canDelete={!isPortalSession(chatSession, pages)}
           onDelete={() => setDeleteTarget(chatSession)}
+          externalNote={
+            externalLive.has(chatSession.id)
+              ? t("Bu oturum başka bir süreçte açık · yanıt orada görünmeyebilir")
+              : undefined
+          }
           approval={chatApprovals[0]}
           approvalQueued={Math.max(0, chatApprovals.length - 1)}
           onDecide={(request, decision, message) => void decidePermission(request, decision, message)}

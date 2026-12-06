@@ -56,6 +56,8 @@ interface ChatDialogProps {
   /** Şirket portalı oturumlarında silme düğmesi gösterilmez. */
   canDelete?: boolean;
   onDelete: () => void;
+  /** Oturum başka bir süreçte açıksa yazı kutusunun altında gösterilen not. */
+  externalNote?: string;
   /** Bu oturumun bekleyen ilk izin/soru isteği; sohbetin içinde gösterilir. */
   approval?: PermissionRequest;
   /** Bu oturumda sıradaki diğer onay sayısı. */
@@ -116,6 +118,7 @@ export function ChatDialog({
   onModelChange,
   canDelete = true,
   onDelete,
+  externalNote,
   approval,
   approvalQueued = 0,
   onDecide,
@@ -731,6 +734,7 @@ export function ChatDialog({
           <div className="composer-hint">
             {speechError ||
               statusNote ||
+              externalNote ||
               (isRunning
                 ? t("Claude çalışıyor… yazdığın mesaj sıraya alınır · kesmek için Durdur")
                 : t("Hazır · Enter ile gönder"))}

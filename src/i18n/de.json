@@ -558,5 +558,7 @@
   "Şirket portalı ajanlarının ürettiği raporlar ve metinler de seçilen dilde gösterilir.": "Berichte und Texte, die von Unternehmensportal-Agenten generiert werden, werden ebenfalls in der ausgewählten Sprache angezeigt.",
   "Dil ayarı state.json’da saklanır; vazgeçilirse önceki dile dönülür.": "Die Spracheinstellung wird in state.json gespeichert; bei Abbruch wird auf die vorherige Sprache zurückgegriffen.",
   "Lisans": "Lizenz: Persönliche Nutzung / Gewerbliche Nutzung eingeschränkt",
-  "⏳ Onay bekliyor — sohbeti açıp karar ver": "⏳ Wartet auf Genehmigung — Chat öffnen und entscheiden"
+  "⏳ Onay bekliyor — sohbeti açıp karar ver": "⏳ Wartet auf Genehmigung — Chat öffnen und entscheiden",
+  "Bu oturum başka bir süreçte açık. Mesajın ayrı bir süreçle gönderilir; açık oturum bunu görmeyebilir.": "Diese Sitzung ist in einem anderen Prozess geöffnet. Deine Nachricht wird über einen separaten Prozess gesendet; die geöffnete Sitzung sieht sie möglicherweise nicht.",
+  "Bu oturum başka bir süreçte açık · yanıt orada görünmeyebilir": "Diese Sitzung ist in einem anderen Prozess geöffnet · die Antwort erscheint dort möglicherweise nicht"
 }

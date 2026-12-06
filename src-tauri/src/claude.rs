@@ -1339,10 +1339,15 @@ pub fn spawn(
         json!({"sessionId": session.id, "kind": "started", "resume": resume, "cwd": cwd}),
     );
 
+    // Süreç sonuç üretmeden kapanırsa kullanıcıya nedenini gösterebilmek için
+    // stderr'in son satırları saklanır.
+    let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
     // --- stderr ---------------------------------------------------------
     {
         let app = app.clone();
         let sid = session.id.clone();
+        let tail = stderr_tail.clone();
         thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
@@ -1351,6 +1356,12 @@ pub fn spawn(
                     continue;
                 }
                 let text: String = trimmed.chars().take(500).collect();
+                if let Ok(mut lines) = tail.lock() {
+                    lines.push(text.clone());
+                    if lines.len() > 5 {
+                        lines.remove(0);
+                    }
+                }
                 emit(
                     &app,
                     json!({"sessionId": sid, "kind": "stderr", "text": text}),
@@ -1365,8 +1376,13 @@ pub fn spawn(
         let sid = session.id.clone();
         let runner = runner.clone();
         let retry_prompt = prompt.clone();
+        let stderr_tail = stderr_tail.clone();
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
+            // Tur sonucu (`result`) veya eğik çizgi komutu çıktısı geldi mi?
+            // Gelmeden süreç kapanırsa kullanıcıya hata gösterilir.
+            let mut got_result = false;
+            let mut got_local = false;
             let mut totals = UsageTotals::default();
             let mut cost = 0.0f64;
             // Tur içinde asistan/araç çıktısı üretildiyse aynı mesajı yeniden
@@ -1448,13 +1464,21 @@ pub fn spawn(
                     }
                 }
 
+                if kind == "system"
+                    && value.get("subtype").and_then(|v| v.as_str()) == Some("local_command")
+                {
+                    got_local = true;
+                }
                 handle_stream_value(&app, &sid, &runner, &value, &mut totals, &mut cost);
                 if kind == "result" {
+                    got_result = true;
                     // Tur tamamlandı; stdin kapanınca CLI temiz biçimde çıkar.
                     close_stdin(&runner);
                 }
             }
 
+            // Hata zaten bildirilecekse sonuçsuz kapanış için ikinci hata yayınlanmaz.
+            let handled = unsent_error.is_some();
             if let Some(text) = unsent_error {
                 emit(
                     &app,
@@ -1477,7 +1501,35 @@ pub fn spawn(
                     Err(_) => -1,
                 }
             };
+            // `stop()` süreci kayıttan çıkarıp öldürür: kullanıcı durdurduysa
+            // sonuçsuz kapanış hata sayılmaz.
+            let stopped = app
+                .try_state::<AppState>()
+                .and_then(|state| {
+                    state.runners.lock().ok().map(|map| {
+                        !map.get(&sid)
+                            .map(|current| Arc::ptr_eq(current, &runner))
+                            .unwrap_or(false)
+                    })
+                })
+                .unwrap_or(false);
             drop(runner);
+            if exited_without_reply(got_result, got_local, stopped, handled) {
+                // stderr okuyucusunun son satırları yazmasına kısa süre tanı.
+                thread::sleep(Duration::from_millis(200));
+                let tail = stderr_tail
+                    .lock()
+                    .map(|lines| lines.clone())
+                    .unwrap_or_default();
+                emit(
+                    &app,
+                    json!({
+                        "sessionId": sid,
+                        "kind": "error",
+                        "text": silent_exit_message(code, &tail),
+                    }),
+                );
+            }
             emit(
                 &app,
                 json!({"sessionId": sid, "kind": "exit", "code": code}),
@@ -2141,6 +2193,66 @@ pub fn running_ids(runners: &Runners) -> Vec<String> {
         .lock()
         .map(|map| map.keys().cloned().collect())
         .unwrap_or_default()
+}
+
+/// Süreç tur sonucu üretmeden kapandı mı? Kullanıcı durdurduysa veya hata
+/// zaten bildirildiyse hayır.
+fn exited_without_reply(got_result: bool, got_local: bool, stopped: bool, handled: bool) -> bool {
+    !got_result && !got_local && !stopped && !handled
+}
+
+/// Sonuçsuz kapanışta gösterilecek mesaj; varsa stderr'in son satırları eklenir.
+fn silent_exit_message(code: i32, stderr_tail: &[String]) -> String {
+    let lines: Vec<&str> = stderr_tail
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty())
+        .collect();
+    let start = lines.len().saturating_sub(2);
+    let detail = lines[start..].join(" · ");
+    let base = format!("Claude yanıt vermeden kapandı (kod {code})");
+    if detail.is_empty() {
+        base
+    } else {
+        let short: String = detail.chars().take(300).collect();
+        format!("{base}: {short}")
+    }
+}
+
+#[cfg(test)]
+mod sessiz_kapanis_testleri {
+    use super::*;
+
+    #[test]
+    fn sonucsuz_kapanis_hata_sayilir() {
+        assert!(exited_without_reply(false, false, false, false));
+    }
+
+    #[test]
+    fn sonuc_durdurma_yerel_komut_veya_bildirilmis_hata_sayilmaz() {
+        assert!(!exited_without_reply(true, false, false, false));
+        assert!(!exited_without_reply(false, true, false, false));
+        assert!(!exited_without_reply(false, false, true, false));
+        assert!(!exited_without_reply(false, false, false, true));
+    }
+
+    #[test]
+    fn mesaj_stderr_ozetini_ekler() {
+        assert_eq!(
+            silent_exit_message(1, &[]),
+            "Claude yanıt vermeden kapandı (kod 1)"
+        );
+        let tail = vec![
+            "a".to_string(),
+            "  ".to_string(),
+            "b".to_string(),
+            "c".to_string(),
+        ];
+        assert_eq!(
+            silent_exit_message(0, &tail),
+            "Claude yanıt vermeden kapandı (kod 0): b · c"
+        );
+    }
 }
 
 pub fn stop(runners: &Runners, session_id: &str) -> bool {
