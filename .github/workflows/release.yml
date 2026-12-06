@@ -1,0 +1,311 @@
+name: Release
+
+# `npm run release` etiketi push ettiğinde çalışır.
+#
+# Akış:
+#   0. CI kontrolleri (ci.yml) çalışır; başarısızsa derleme başlamaz.
+#   1. Linux (AppImage + deb) ve Windows (NSIS + MSI) paketleri imzalı olarak derlenir.
+#   2. Tauri `<paket>.sig` imzaları, `SHA256SUMS.txt` ve güncelleme manifestleri üretilir.
+#   3. Tüm dosyalar bu (public) depoya tek bir GitHub Release olarak yüklenir.
+#
+# Gerekli GitHub Actions Secrets için README → Güncelleme bölümüne bakın.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Yayınlanacak etiket (örn. v1.0.21)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # Testler, tür denetimi, clippy ve biçim denetimi geçmeden paket derlenmez.
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
+  linux:
+    needs: checks
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Sistem bağımlılıkları
+        run: |-
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential curl wget file libssl-dev libfuse2 \
+            libxdo-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Sürüm tutarlılığını doğrula
+        run: |-
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${TAG#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          CARGO="$(sed -n '/^\[package\]/,/^\[/p' src-tauri/Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"
+          API="$(sed -n 's/.*APP_VERSION = "\(.*\)".*/\1/p' src/api.ts | head -1)"
+          TAURI="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          echo "tag=$TAG package=$PKG cargo=$CARGO api=$API tauri=$TAURI"
+          test "$TAG" = "$PKG" && test "$PKG" = "$CARGO" && test "$CARGO" = "$API" && test "$API" = "$TAURI"
+
+      - name: İmzalama anahtarını doğrula
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node scripts/verify-signing-key.mjs
+
+      - name: Derle (AppImage + deb)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: npm run tauri build -- --bundles appimage,deb --config src-tauri/tauri.updater.conf.json
+
+      - name: Güncelleme artefaktlarını doğrula
+        run: |-
+          ls -l src-tauri/target/release/bundle/appimage src-tauri/target/release/bundle/deb
+          test -n "$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage.sig' -print -quit)"
+          test -n "$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
+          # .deb kurulumları da güncelleme alabilmeli; imza dosyası zorunlu.
+          test -n "$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb.sig' -print -quit)"
+
+      - name: Linux artefaktlarını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-updater
+          path: |-
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/deb/*.deb.sig
+          if-no-files-found: error
+
+  windows:
+    needs: checks
+    runs-on: windows-latest
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Sürüm tutarlılığını doğrula
+        shell: bash
+        run: |-
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          TAG="${TAG#v}"
+          PKG="$(node -p "require('./package.json').version")"
+          CARGO="$(sed -n '/^\[package\]/,/^\[/p' src-tauri/Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)"
+          API="$(sed -n 's/.*APP_VERSION = "\(.*\)".*/\1/p' src/api.ts | head -1)"
+          TAURI="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          echo "tag=$TAG package=$PKG cargo=$CARGO api=$API tauri=$TAURI"
+          test "$TAG" = "$PKG" && test "$PKG" = "$CARGO" && test "$CARGO" = "$API" && test "$API" = "$TAURI"
+
+      - name: İmzalama anahtarını doğrula
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: node scripts/verify-signing-key.mjs
+
+      # Windows Authenticode imzası isteğe bağlıdır. Sertifika secret'ları
+      # tanımlıysa PFX içe aktarılır ve Tauri'ye imzalama yapılandırması verilir.
+      # Tanımlı değilse derleme imzasız sürer; "bilinmeyen yayıncı" uyarısı kalır.
+      - name: Windows kod imzalama sertifikasını hazırla
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          "SIGNING_CONFIG=" >> $env:GITHUB_ENV
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Host "WINDOWS_CERTIFICATE tanımlı değil; imzasız derlenecek."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $secure = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
+          $conf = @{
+            bundle = @{
+              windows = @{
+                certificateThumbprint = $cert.Thumbprint
+                digestAlgorithm = "sha256"
+                timestampUrl = "http://timestamp.digicert.com"
+              }
+            }
+          } | ConvertTo-Json -Depth 8
+          Set-Content -Path "src-tauri/tauri.signing.conf.json" -Value $conf -Encoding utf8
+          "SIGNING_CONFIG=src-tauri/tauri.signing.conf.json" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Kod imzalama sertifikası hazır: $($cert.Thumbprint)"
+
+      - name: Derle (NSIS + MSI)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          $tauriArgs = @(
+            "build",
+            "--bundles", "nsis,msi",
+            "--config", "src-tauri/tauri.updater.conf.json"
+          )
+          if ($env:SIGNING_CONFIG) {
+            $tauriArgs += @("--config", $env:SIGNING_CONFIG)
+          }
+          node node_modules/@tauri-apps/cli/tauri.js @tauriArgs
+
+      - name: Güncelleme artefaktlarını doğrula
+        shell: pwsh
+        run: |-
+          $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" -ErrorAction SilentlyContinue
+          $installerSig = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe.sig" -ErrorAction SilentlyContinue
+          $msi = Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" -ErrorAction SilentlyContinue
+          $msiSig = Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi.sig" -ErrorAction SilentlyContinue
+          if (-not $installer) { throw "NSIS kurulum paketi bulunamadı" }
+          if (-not $installerSig) { throw "NSIS imza dosyası bulunamadı" }
+          if (-not $msi) { throw "MSI kurulum paketi bulunamadı" }
+          if (-not $msiSig) { throw "MSI imza dosyası bulunamadı" }
+          if ($env:SIGNING_CONFIG) {
+            foreach ($f in @($installer) + @($msi)) {
+              $auth = Get-AuthenticodeSignature -FilePath $f.FullName
+              Write-Host "$($f.Name): $($auth.Status)"
+              if ($auth.Status -ne "Valid") { throw "Authenticode imzası geçersiz: $($f.Name) -> $($auth.Status)" }
+            }
+          } else {
+            Write-Host "Authenticode imzası beklenmiyor (sertifika tanımlı değil)."
+          }
+          $installer | ForEach-Object { Write-Host $_.FullName }
+          $installerSig | ForEach-Object { Write-Host $_.FullName }
+          $msi | ForEach-Object { Write-Host $_.FullName }
+          $msiSig | ForEach-Object { Write-Host $_.FullName }
+
+      - name: Windows artefaktlarını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-updater
+          path: |-
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.exe.sig
+            src-tauri/target/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/msi/*.msi.sig
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Artefaktları indir
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      # upload-artifact, çoklu yolların en küçük ortak atasını kök alır; bu
+      # yüzden dosyalar appimage/, deb/, nsis/ ve msi/ alt klasörlerinde gelir.
+      # Release varlıkları düz olmalı: hepsini release-assets köküne taşı.
+      #
+      # GitHub, varlık adlarındaki boşluk/özel karakterleri noktaya çevirir.
+      # Manifestteki indirme adresinin gerçek varlıkla eşleşmesi için adları
+      # burada normalize ediyoruz; `.sig` dosyaları da aynı adı izler.
+      - name: Artefaktları düzleştir ve adları normalize et
+        run: |-
+          find release-assets -mindepth 2 -type f -print0 | while IFS= read -r -d '' file; do
+            base="$(basename "$file")"
+            name="$(printf '%s' "$base" | sed 's/[ %#?][ %#?]*/./g')"
+            if [ -e "release-assets/$name" ]; then
+              echo "Çakışan artefakt adı: $name" >&2
+              exit 1
+            fi
+            mv "$file" "release-assets/$name"
+          done
+          find release-assets -mindepth 1 -type d -empty -delete
+          find release-assets -maxdepth 1 -type f | sort
+
+      - name: Güncelleme manifestleri üret
+        run: |-
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          node scripts/updater-manifests.mjs release-assets \
+            --tag "$TAG" \
+            --slug "$GITHUB_REPOSITORY"
+
+      - name: SHA-256 listesini üret
+        run: |-
+          ls -l release-assets
+          node scripts/checksums.mjs release-assets --out release-assets/SHA256SUMS.txt
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Release notlarını üret
+        run: |-
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          node scripts/release-notes.mjs "${TAG#v}" > release-notes.md || true
+          test -s release-notes.md || echo "Sürüm $TAG" > release-notes.md
+          cat release-notes.md
+
+      - name: Bu depoya yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: release-notes.md
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false

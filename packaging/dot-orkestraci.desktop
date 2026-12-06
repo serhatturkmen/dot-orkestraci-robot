@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dot Orkestraci Robot
+GenericName=Claude Code Session Orchestrator
+Comment=Claude Code oturumlarını kartlar hâlinde yönet
+Exec=dot-orkestraci
+Icon=dot-orkestraci
+Terminal=false
+Categories=Development;
+Keywords=claude;ai;session;terminal;development;
+StartupWMClass=dot-orkestraci

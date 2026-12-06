@@ -1,0 +1,100 @@
+name: CI
+
+# Her push ve pull request'te ön yüz ve Rust kontrollerini çalıştırır.
+# Release iş akışı da paket derlemeden önce bu iş akışını çağırır
+# (`workflow_call`); kontroller geçmeden sürüm yayınlanmaz.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Kontrol edilecek git referansı (boşsa tetikleyen commit)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Ön yüz (tsc + test + build)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıkları kur
+        run: npm ci
+
+      - name: Testler
+        run: npm test
+
+      - name: Tür denetimi ve derleme
+        run: npm run build
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Kodda Windows'a ve Linux'a özel `cfg` dalları var; ikisi de denetlenmeli.
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Depoyu çek
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust önbelleği
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Sistem bağımlılıkları (Linux)
+        if: runner.os == 'Linux'
+        run: |-
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential libssl-dev libxdo-dev libwebkit2gtk-4.1-dev \
+            libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+
+      # `tauri::generate_context!` derleme sırasında `frontendDist` klasörünü
+      # arar; ön yüzü derlemek yerine boş bir yer tutucu yeterli.
+      - name: Ön yüz yer tutucusu
+        shell: bash
+        run: mkdir -p dist && test -f dist/index.html || echo '<!doctype html>' > dist/index.html
+
+      - name: Biçim denetimi
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Testler
+        working-directory: src-tauri
+        run: cargo test --locked
