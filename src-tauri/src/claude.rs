@@ -1517,7 +1517,10 @@ pub fn spawn(
             if exited_without_reply(got_result, got_local, stopped, handled) {
                 // stderr okuyucusunun son satırları yazmasına kısa süre tanı.
                 thread::sleep(Duration::from_millis(200));
-                let tail = stderr_tail.lock().map(|lines| lines.clone()).unwrap_or_default();
+                let tail = stderr_tail
+                    .lock()
+                    .map(|lines| lines.clone())
+                    .unwrap_or_default();
                 emit(
                     &app,
                     json!({
@@ -2239,7 +2242,12 @@ mod sessiz_kapanis_testleri {
             silent_exit_message(1, &[]),
             "Claude yanıt vermeden kapandı (kod 1)"
         );
-        let tail = vec!["a".to_string(), "  ".to_string(), "b".to_string(), "c".to_string()];
+        let tail = vec![
+            "a".to_string(),
+            "  ".to_string(),
+            "b".to_string(),
+            "c".to_string(),
+        ];
         assert_eq!(
             silent_exit_message(0, &tail),
             "Claude yanıt vermeden kapandı (kod 0): b · c"
