@@ -558,5 +558,7 @@
   "Şirket portalı ajanlarının ürettiği raporlar ve metinler de seçilen dilde gösterilir.": "Отчеты и текст, сгенерированные агентами корпоративного портала, также отображаются на выбранном языке.",
   "Dil ayarı state.json’da saklanır; vazgeçilirse önceki dile dönülür.": "Настройка языка сохраняется в state.json; при отмене возвращается к предыдущему языку.",
   "Lisans": "Лицензия: Личное использование / Коммерческое использование ограничено",
-  "⏳ Onay bekliyor — sohbeti açıp karar ver": "⏳ Ожидает подтверждения — откройте чат, чтобы решить"
+  "⏳ Onay bekliyor — sohbeti açıp karar ver": "⏳ Ожидает подтверждения — откройте чат, чтобы решить",
+  "Bu oturum başka bir süreçte açık. Mesajın ayrı bir süreçle gönderilir; açık oturum bunu görmeyebilir.": "Эта сессия открыта в другом процессе. Сообщение отправляется отдельным процессом; открытая сессия может его не увидеть.",
+  "Bu oturum başka bir süreçte açık · yanıt orada görünmeyebilir": "Эта сессия открыта в другом процессе · ответ там может не появиться"
 }
