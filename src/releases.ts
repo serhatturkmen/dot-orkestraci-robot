@@ -21,6 +21,18 @@ export interface ReleaseNote {
 /** En yeniden eskiye doğru sürüm notları. */
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "1.0.1",
+    title: "Daha anlaşılır hatalar",
+    date: "Aralık 2026",
+    highlights: [
+      "Claude süreci yanıt vermeden kapanırsa artık sessiz kalmıyor: nedeni (kod ve hata özeti) sohbette ve kartta görünüyor.",
+      "Bir oturum başka bir süreçte (terminal, arka plan oturumu) açıksa mesaj gönderirken uyarı çıkıyor ve sohbetin altında kalıcı not görünüyor.",
+    ],
+    notes: [
+      "Başka bir süreçte açık olan bir oturuma uygulamadan yazılan mesaj, o süreç tarafından görülmeyebilir; kapalı oturumlara devam etmek sorunsuz çalışır.",
+    ],
+  },
+  {
     version: "1.0.0",
     title: "İlk sürüm",
     date: "Aralık 2026",
