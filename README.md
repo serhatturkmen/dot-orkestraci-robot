@@ -16,14 +16,19 @@ Her oturum bir kart: sürükle, boyutlandır, sohbeti aç, izinleri onayla.
 
 </div>
 
+<p align="center">
+  <img src="docs/screenshots/readme-02-main-board.jpg" alt="Kart panosu" width="100%"><br>
+  <sub>Kart panosu: her Claude Code oturumu bir kart; durumu, klasörü ve son çıktısı bir bakışta görünür.</sub>
+</p>
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/readme-02-main-board.jpg" alt="Kart panosu"></td>
-    <td width="50%"><img src="docs/screenshots/readme-01-whats-new.jpg" alt="Dil seçimi"></td>
+    <td width="50%"><img src="docs/screenshots/readme-03-onay-paneli.jpg" alt="Sohbet içi onay paneli"></td>
+    <td width="50%"><img src="docs/screenshots/readme-04-sirket-portali.jpg" alt="Şirket portalı"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Kart panosu: her Claude Code oturumu bir kart</sub></td>
-    <td align="center"><sub>İlk açılışta dil seçimi (6 dil)</sub></td>
+    <td align="center"><sub>Sohbet içi onay paneli: izinler yazı kutusunun üstünde sorulur</sub></td>
+    <td align="center"><sub>Şirket portalı: 5 ekip sırayla çalışır</sub></td>
   </tr>
 </table>
 
