@@ -32,7 +32,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ1NjBFOThDOEM5MkExQjkKUldTNW9aS01qT2xnUmMzZUxtUjYrZ1RLZW51OXhhOFJZdjZ1OXV2M1RNUm9BZ2MwenpLUTBIamoK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlEOUYxRTlCQTZFNTYwMDIKUldRQ1lPV21teDZmblVUak9qQU55YnhJRklob05jYndrZHE1Y0xCanNJcDlEM0Vqa1Y0YXFZdzgK",
       "endpoints": [
         "https://github.com/serhatturkmen/dot-orkestraci-robot/releases/latest/download/update-{{target}}-{{arch}}-{{bundle_type}}.json"
       ],
