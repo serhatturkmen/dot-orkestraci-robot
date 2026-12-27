@@ -4,7 +4,7 @@
   "version": "1.0.1",
   "type": "module",
   "description": "Dot Orkestraci Robot — Claude Code oturum orkestrasyonu",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

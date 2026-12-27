@@ -552,4 +552,4 @@ Gerek ana sayfadaki hızlı kutuda gerek sohbet penceresindeki mesaj alanında `
 
 ## Lisans
 
-Kişisel kullanım için ücretsiz; ticari kullanım kısıtlıdır. Ayrıntılar için `LICENSE` dosyasına bakın.
+MIT Lisansı (açık kaynak). Ayrıntılar için `LICENSE` dosyasına bakın.

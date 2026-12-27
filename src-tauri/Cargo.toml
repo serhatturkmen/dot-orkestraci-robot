@@ -3,6 +3,7 @@ name = "dot-orkestraci"
 version = "1.0.1"
 description = "Dot Orkestraci Robot"
 authors = ["Dot"]
+license = "MIT"
 edition = "2021"
 # tauri-plugin-updater 2.x, Rust 1.90 ve üzerini gerektirir.
 rust-version = "1.90"
