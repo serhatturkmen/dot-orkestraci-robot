@@ -1,6 +1,6 @@
 [package]
 name = "dot-orkestraci"
-version = "1.0.1"
+version = "1.0.2"
 description = "Dot Orkestraci Robot"
 authors = ["Dot"]
 license = "MIT"

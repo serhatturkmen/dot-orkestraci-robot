@@ -21,6 +21,20 @@ export interface ReleaseNote {
 /** En yeniden eskiye doğru sürüm notları. */
 export const RELEASES: ReleaseNote[] = [
   {
+    version: "1.0.2",
+    title: "Sohbete özel worktree",
+    date: "Aralık 2026",
+    highlights: [
+      "Klasörde commit'lenmemiş değişiklik varken yeni sohbet açılırsa ayrı bir git worktree'si önerilir; sohbetler birbirinin dosyalarını etkilemez.",
+      "Worktree açılırken .env dosyalarının da kopyalanıp kopyalanmayacağı sorulur.",
+      "Worktree'deki bir sohbet silinirken veya panodan kaldırılırken değişiklikler gösterilir ve worktree'nin silinip silinmeyeceği sorulur.",
+      "Proje artık MIT lisanslı açık kaynak.",
+    ],
+    notes: [
+      "Worktree'ler kullanıcı klasöründeki DotWorktrees altında tutulur. node_modules gibi yok sayılan klasörler kopyalanmaz; bağımlılıkları yeniden kurman gerekebilir.",
+    ],
+  },
+  {
     version: "1.0.1",
     title: "Daha anlaşılır hatalar",
     date: "Aralık 2026",
