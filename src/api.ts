@@ -27,6 +27,7 @@ import type {
   UsageSnapshot,
 } from "./types";
 import type { SessionActivity } from "./sync";
+import type { GitStatus, WorktreeStatus } from "./worktree";
 import { t } from "./i18n";
 
 
@@ -333,6 +334,34 @@ export const api = {
     if (!IS_TAURI) return true;
     return invoke<boolean>("trust_folder", { cwd });
   },
+
+  /** Klasörde commit'lenmemiş değişiklik var mı? */
+  gitStatus: async (cwd: string): Promise<GitStatus> => {
+    if (!IS_TAURI) return demoGitStatus();
+    return invoke<GitStatus>("git_status", { cwd });
+  },
+
+  /** Ayrı bir worktree açar; sohbetin çalışma klasörünü döndürür. */
+  worktreeCreate: async (cwd: string, name: string, withEnv: boolean): Promise<string> => {
+    if (!IS_TAURI) return "/home/sturkmen/DotWorktrees/demo/yeni-sohbet-a1b2c3d4";
+    return invoke<string>("worktree_create", { cwd, name, withEnv });
+  },
+
+  /** Klasör uygulamanın açtığı bir worktree değilse `null` döner. */
+  worktreeStatus: async (cwd: string): Promise<WorktreeStatus | null> => {
+    if (!IS_TAURI) {
+      if (!cwd.includes("/DotWorktrees/")) return null;
+      const { changed, files } = demoGitStatus();
+      return { path: cwd, branch: "dor/yeni-sohbet-a1b2c3d4", changed, files, unmerged: 1 };
+    }
+    return invoke<WorktreeStatus | null>("worktree_status", { cwd });
+  },
+
+  /** Worktree'yi siler; `force` commit'lenmemiş değişiklikleri de siler. */
+  worktreeRemove: async (cwd: string, force: boolean): Promise<void> => {
+    if (!IS_TAURI) return;
+    return invoke<void>("worktree_remove", { cwd, force });
+  },
 };
 
 /** İndirme ilerlemesini dinler; tarayıcı önizlemesinde sessizce boş döner. */
@@ -367,6 +396,16 @@ Kabul kriterleri:
 - Sepete ekle/çıkar çalışır
 - Sipariş toplamı doğru hesaplanır
 `;
+
+/**
+ * Tarayıcı önizlemesinde git durumu. Worktree pencerelerini denemek için:
+ * window.__DOT_DEMO_DIRTY__ = true
+ */
+function demoGitStatus(): GitStatus {
+  const dirty = (window as unknown as { __DOT_DEMO_DIRTY__?: boolean }).__DOT_DEMO_DIRTY__;
+  const files = dirty ? [" M src/App.tsx", " M src/api.ts", "?? src/yeni.ts"] : [];
+  return { repo: true, branch: "master", changed: files.length, files, envFiles: [".env", "web/.env.local"] };
+}
 
 /** Tarayıcı önizlemesi için sahte güncelleme yanıtı. */
 function demoCheck(settings: Settings): UpdateCheck {

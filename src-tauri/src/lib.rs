@@ -12,6 +12,7 @@ mod updater;
 mod usage;
 #[cfg(windows)]
 mod winproc;
+mod worktree;
 
 use std::collections::HashMap;
 use std::process::{Child, ChildStdin};
@@ -80,6 +81,10 @@ pub fn run() {
             commands::load_history,
             commands::folder_trusted,
             commands::trust_folder,
+            commands::git_status,
+            commands::worktree_create,
+            commands::worktree_status,
+            commands::worktree_remove,
             commands::discover_sessions,
             commands::usage_snapshot,
             commands::resolve_claude,

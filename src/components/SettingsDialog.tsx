@@ -1057,7 +1057,7 @@ export function SettingsDialog({ settings, onClose, onSave }: SettingsDialogProp
                 </div>
                 <div className="about-row">
                   <span>{t("Lisans")}</span>
-                  <span className="mono">Kişisel kullanım / Ticari kullanım kısıtlı</span>
+                  <span className="mono">MIT</span>
                 </div>
                 <div className="about-row">
                   <span>{t("Durum dosyası")}</span>

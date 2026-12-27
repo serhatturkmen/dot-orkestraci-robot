@@ -4,6 +4,8 @@ name: Release
 #
 # Akış:
 #   0. CI kontrolleri (ci.yml) çalışır; başarısızsa derleme başlamaz.
+#      Ardından `release` ortamı depo sahibinin onayını bekler; onay
+#      verilmeden paket derlenmez ve sürüm yayınlanmaz.
 #   1. Linux (AppImage + deb) ve Windows (NSIS + MSI) paketleri imzalı olarak derlenir.
 #   2. Tauri `<paket>.sig` imzaları, `SHA256SUMS.txt` ve güncelleme manifestleri üretilir.
 #   3. Tüm dosyalar bu (public) depoya tek bir GitHub Release olarak yüklenir.
@@ -37,6 +39,7 @@ jobs:
   linux:
     needs: checks
     runs-on: ubuntu-22.04
+    environment: release
     steps:
       - name: Depoyu çek
         uses: actions/checkout@v4
@@ -113,6 +116,7 @@ jobs:
   windows:
     needs: checks
     runs-on: windows-latest
+    environment: release
     steps:
       - name: Depoyu çek
         uses: actions/checkout@v4

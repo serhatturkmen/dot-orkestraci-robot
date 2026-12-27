@@ -10,6 +10,7 @@ Her oturum bir kart: sürükle, boyutlandır, sohbeti aç, izinleri onayla.
 
 [![Sürüm](https://img.shields.io/github/v/release/serhatturkmen/dot-orkestraci-robot?label=s%C3%BCr%C3%BCm&color=8b5cf6)](https://github.com/serhatturkmen/dot-orkestraci-robot/releases/latest)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-475569)
+[![Lisans](https://img.shields.io/badge/lisans-MIT-22c55e)](LICENSE)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![Rust](https://img.shields.io/badge/Rust-stable-000000)
@@ -96,6 +97,10 @@ npm run app:build  # paketleme
 - 📘 [Kullanım ve teknik kılavuz](docs/kilavuz.md): izin akışı, sağlayıcı ayarları, şirket portalı, kısayollar, sorun giderme
 - 🔄 [Güncelleme sistemi](docs/updates.md): imzalama, release akışı, güvenlik zinciri
 
+## Katkı
+
+`master` dalına doğrudan push kapalıdır. Depoyu fork'layıp bir pull request aç; CI kontrolleri geçtikten ve depo sahibi (@serhatturkmen) onayladıktan sonra birleştirilir. Yeni sürümleri de yalnızca depo sahibi yayınlar.
+
 ## Lisans
 
-Kişisel kullanım için ücretsiz; ticari kullanım kısıtlıdır. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.
+[MIT Lisansı](LICENSE): açık kaynak; kullanması, değiştirmesi ve dağıtması serbesttir.
