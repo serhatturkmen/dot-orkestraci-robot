@@ -31,7 +31,7 @@ import type { GitStatus, WorktreeStatus } from "./worktree";
 import { t } from "./i18n";
 
 
-export const APP_VERSION = "1.0.1";
+export const APP_VERSION = "1.0.2";
 
 /**
  * Uygulama Tauri kabuğu içinde mi çalışıyor?
