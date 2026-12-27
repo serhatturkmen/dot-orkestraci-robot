@@ -24,6 +24,7 @@ Bu belge [README](../README.md) içindeki özetin ayrıntılı hâlidir: kurulum
 - **Üst şerit** — uygulama simgesi, saat/tarih, kalan kullanım oranı, toplam çıktı sayısı ve ayarlar.
 - **İçe aktarma** — `~/.claude/projects` altındaki mevcut oturumlar taranıp panoya eklenebilir.
 - **Silme** — kart menüsünden ya da sohbet penceresindeki çöp kutusundan: *Sadece panodan kaldır* (geçmiş korunur) veya *Geçmişiyle birlikte sil* (transkript dosyası da silinir, onay ister). Kartın sağ üstündeki çöp kutusu da onay penceresini açar.
+- **Sohbete özel worktree** — klasörde commit'lenmemiş değişiklik varken yeni sohbet açılırsa ayrı bir git worktree'si önerilir; sohbet silinirken veya panodan kaldırılırken worktree'nin ne olacağı sorulur. Ayrıntı: [Sohbete özel git worktree'si](#sohbete-özel-git-worktreesi).
 - **Güvenli otomatik güncelleme** — uygulama açılışta veya ↻ düğmesiyle yeni sürümü kontrol eder. Paketler bu depodaki **public GitHub Release'lerinden** gelir; istemci hiçbir GitHub token'ı taşımaz. Tauri dijital imzası ve SHA-256 ile doğrulanır, indirme yüzdesi gösterilir ve kurulum sonrası uygulama yeniden başlar. Ayrıntı: [`docs/updates.md`](updates.md).
 - **6 dilde arayüz** (Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, Rusça), koyu/açık tema.
 
@@ -312,6 +313,35 @@ Kısmi (token token) `delta` olayları arayüze gönderilmez; bu sayede yanıt
 üretilirken biriken metnin tamamı her parçada IPC'den geçmez ve sohbet penceresi
 sürekli yeniden çizilmez. Araç çağrıları ise özet hâlinde iletilir: komut tek
 satra indirilir, çıktısı 400 karakterle sınırlanır.
+
+### Sohbete özel git worktree'si
+
+Aynı klasörde çalışan iki sohbet birbirinin dosyalarını değiştirebilir. Bunu
+önlemek için yeni sohbet açılırken klasörün git durumuna bakılır:
+
+- Commit'lenmemiş değişiklik (izlenmeyen dosyalar dâhil) varsa **"Worktree
+  oluşturulsun mu?"** sorulur. Değişiklik yoksa, klasör git deposu değilse
+  veya depoda hiç commit yoksa soru sorulmaz.
+- **Evet** seçilirse son commit'ten `dor/<ad>-<kimlik>` dalı ve
+  `~/DotWorktrees/<proje>/<ad>-<kimlik>` klasörü açılır. Commit'lenmemiş
+  değişiklikler ile `node_modules` gibi yok sayılan dosyalar yeni klasöre
+  taşınmaz.
+- Depoda git'in yok saydığı `.env` / `.env.*` dosyaları varsa pencerede bunların
+  da kopyalanıp kopyalanmayacağı sorulur (varsayılan: kopyala).
+- Terminal kartları ve şirket portalı bu soruyu sormaz.
+
+Worktree'deki bir sohbet silinirken ya da **Panodan kaldır** ile arşivlenirken
+worktree'nin durumu gösterilir ve klasörün silinip silinmeyeceği sorulur:
+
+- Commit'lenmemiş değişiklikler listelenir; onaylanırsa kalıcı olarak silinir.
+- `.env` gibi yok sayılan dosyalar klasörle birlikte silinir.
+- Başka dalda bulunmayan commit varsa klasör silinse de dal korunur.
+- Aynı worktree'yi kullanan başka kart (ör. kopya) varsa soru sorulmaz ve
+  klasöre dokunulmaz.
+- Klasör başka bir program tarafından kullanılıyorsa hiçbir şey silinmez, kart
+  panoda kalır.
+
+Uygulama yalnızca `~/DotWorktrees` altındaki worktree'leri siler.
 
 ### Kart durumlarının eşitlenmesi
 

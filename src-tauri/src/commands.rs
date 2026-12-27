@@ -12,6 +12,7 @@ use crate::speech::{self, SpeechClip};
 use crate::store;
 use crate::update::{self, UpdateCheck};
 use crate::usage;
+use crate::worktree::{self, GitStatus, WorktreeStatus};
 use crate::AppState;
 
 #[tauri::command]
@@ -85,6 +86,40 @@ pub fn folder_trusted(cwd: String) -> bool {
 #[tauri::command]
 pub fn trust_folder(cwd: String) -> bool {
     claude::trust_folder(&cwd)
+}
+
+/// Yeni sohbetin açılacağı klasörde commit'lenmemiş değişiklik var mı?
+///
+/// Büyük depolarda git yavaş olabilir; ana iş parçacığı bloklanmasın.
+#[tauri::command]
+pub async fn git_status(cwd: String) -> Result<GitStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || worktree::git_status(&cwd))
+        .await
+        .map_err(|err| format!("git durumu okunamadı: {err}"))
+}
+
+/// Sohbet için ayrı bir worktree açar ve çalışma klasörünü döndürür.
+#[tauri::command]
+pub async fn worktree_create(cwd: String, name: String, with_env: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || worktree::create(&cwd, &name, with_env))
+        .await
+        .map_err(|err| format!("worktree oluşturulamadı: {err}"))?
+}
+
+/// Klasör uygulamanın açtığı bir worktree ise durumunu döndürür.
+#[tauri::command]
+pub async fn worktree_status(cwd: String) -> Result<Option<WorktreeStatus>, String> {
+    tauri::async_runtime::spawn_blocking(move || worktree::status(&cwd))
+        .await
+        .map_err(|err| format!("worktree durumu okunamadı: {err}"))?
+}
+
+/// Worktree'yi siler; `force` commit'lenmemiş değişiklikleri de siler.
+#[tauri::command]
+pub async fn worktree_remove(cwd: String, force: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || worktree::remove(&cwd, force))
+        .await
+        .map_err(|err| format!("worktree silinemedi: {err}"))?
 }
 
 /// Oturumların transkript/dış süreç etkinliğini döndürür; arayüz kart

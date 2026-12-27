@@ -14,7 +14,8 @@ import { t } from "../i18n";
 
 interface QuickComposerProps {
   settings: Settings;
-  onStart: (text: string, model: string, cwd: string, mode: ComposerMode) => void;
+  /** Sohbet açılmadıysa (kullanıcı vazgeçtiyse) `false` döner. */
+  onStart: (text: string, model: string, cwd: string, mode: ComposerMode) => Promise<boolean>;
   /** Seçilen klasörü kalıcı varsayılan yapar. */
   onCwdChange?: (cwd: string) => void;
 }
@@ -83,7 +84,10 @@ export function QuickComposer({ settings, onStart, onCwdChange }: QuickComposerP
   const submit = () => {
     const value = draft.trim();
     if (!value) return;
-    onStart(value, model, cwd.trim(), mode);
+    // Vazgeçilirse yazılan mesaj kaybolmasın; bu sırada yeni yazılan ezilmez.
+    void onStart(value, model, cwd.trim(), mode).then((started) => {
+      if (!started) setDraft((current) => current || value);
+    });
     setDraft("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   };

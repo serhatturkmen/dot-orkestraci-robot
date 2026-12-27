@@ -36,6 +36,9 @@ import { ImportDialog } from "./components/ImportDialog";
 import { NewSessionDialog, type NewSessionData } from "./components/NewSessionDialog";
 import { PageBar } from "./components/PageBar";
 import { TrustDialog } from "./components/TrustDialog";
+import { WorktreePromptDialog } from "./components/WorktreePromptDialog";
+import { WorktreeRemoveDialog } from "./components/WorktreeRemoveDialog";
+import { worktreeInUse, type GitStatus, type WorktreeStatus } from "./worktree";
 import { QuickComposer } from "./components/QuickComposer";
 import type { ComposerMode } from "./components/ModePicker";
 import { SessionCard } from "./components/SessionCard";
@@ -184,6 +187,21 @@ export default function App() {
     cwd: string;
     resolve: (ok: boolean) => void;
   } | null>(null);
+  /** Bekleyen "worktree oluşturulsun mu?" sorusu. */
+  const [worktreePrompt, setWorktreePrompt] = useState<{
+    cwd: string;
+    name: string;
+    status: GitStatus;
+    resolve: (cwd: string | null) => void;
+  } | null>(null);
+  /** Worktree'si için karar bekleyen silme/arşivleme işlemi. */
+  const [worktreeRemoval, setWorktreeRemoval] = useState<{
+    session: Session;
+    archive: boolean;
+    status: WorktreeStatus;
+  } | null>(null);
+  /** Güven/worktree soruları sürerken ikinci bir sohbet açılmasın. */
+  const openingSession = useRef(false);
   const [updatePhase, setUpdatePhase] = useState<UpdatePhase>("idle");
   /** Güvenli sunucu güncellemesinde indirme yüzdesi (0–100). */
   const [updatePercent, setUpdatePercent] = useState<number | null>(null);
@@ -1284,12 +1302,46 @@ export default function App() {
     return check();
   }, []);
 
+  /**
+   * Yeni sohbetin çalışacağı klasörü belirler.
+   *
+   * Önce klasör güven onayı alınır; ardından depoda commit'lenmemiş değişiklik
+   * varsa sohbetin ayrı bir worktree'de açılması önerilir. Kullanıcı
+   * vazgeçerse `null` döner ve sohbet açılmaz. Git durumu okunamıyorsa akış
+   * bloklanmaz.
+   */
+  const resolveWorkdir = useCallback(
+    async (cwd: string, name: string): Promise<string | null> => {
+      if (openingSession.current) return null;
+      openingSession.current = true;
+      try {
+        if (!(await ensureTrusted(cwd))) return null;
+        const dir = cwd || stateRef.current?.settings.defaultCwd || "";
+        if (!dir) return dir;
+        let status: GitStatus;
+        try {
+          status = await api.gitStatus(dir);
+        } catch (err) {
+          console.warn("git durumu okunamadı", err);
+          return dir;
+        }
+        if (!status.repo || status.changed === 0) return dir;
+        return await new Promise<string | null>((resolve) =>
+          setWorktreePrompt({ cwd: dir, name, status, resolve }),
+        );
+      } finally {
+        openingSession.current = false;
+      }
+    },
+    [ensureTrusted],
+  );
+
   const createSession = (data: NewSessionData) => {
     if (!state) return;
     void (async () => {
-      // Claude Code'un "bu klasöre güveniyor musun?" onayı: reddedilirse
-      // oturum açılmaz.
-      if (!(await ensureTrusted(data.cwd))) return;
+      const workdir = await resolveWorkdir(data.cwd, data.name);
+      if (workdir === null) return;
+      // Varsayılan klasör worktree değil, kullanıcının seçtiği klasör kalır.
       rememberCwd(data.cwd);
       // Portal sayfasında Claude oturumu açılamaz; yeni kart pano sayfasına gider.
       const { pageId, pages: nextPages } = resolveBoardPage(state);
@@ -1298,7 +1350,7 @@ export default function App() {
       const session: Session = {
         id: uid(),
         name: data.name,
-        cwd: data.cwd || state.settings.defaultCwd || "",
+        cwd: workdir,
         model: data.model,
         permissionMode: data.permissionMode,
         accent: data.accent,
@@ -2017,64 +2069,68 @@ export default function App() {
 
   /** Ana sayfadaki alt kutudan seçilen moda göre yeni kart/çalışma başlatır. */
   const quickStart = useCallback(
-    (text: string, model: string, cwd: string, mode: ComposerMode) => {
+    async (
+      text: string,
+      model: string,
+      cwd: string,
+      mode: ComposerMode,
+    ): Promise<boolean> => {
       const current = stateRef.current;
-      if (!current) return;
+      if (!current) return false;
       rememberCwd(cwd);
       if (mode === "company") {
         void startCompany(text, model, cwd);
-        return;
+        return true;
       }
       if (mode === "terminal") {
         createTerminalCard(text, model, cwd);
-        return;
+        return true;
       }
 
-      void (async () => {
-        // Claude oturumu açılacak klasör için güven onayı iste; reddedilirse
-        // kart oluşmaz ve mesaj gönderilmez.
-        if (!(await ensureTrusted(cwd))) return;
-        const active = stateRef.current;
-        if (!active) return;
-        const { pageId, pages: nextPages } = resolveBoardPage(active);
-        const onPage = active.sessions.filter((session) => session.page === pageId);
-        const spot = findFreeSpot(onPage, CARD_W, CARD_H);
-        const accents = ["violet", "cyan", "emerald", "amber", "rose"] as const;
-        const session: Session = {
-          id: uid(),
-          name: shorten(text.replace(/\s+/g, " ").trim(), 46) || t("Yeni oturum"),
-          cwd: cwd || active.settings.defaultCwd || "",
-          model,
-          permissionMode: active.settings.defaultPermissionMode,
-          accent: accents[onPage.length % accents.length],
-          page: pageId,
-          x: spot.x,
-          y: spot.y,
-          w: CARD_W,
-          h: CARD_H,
-          createdAt: now(),
-          lastActivity: now(),
-          status: "idle",
-          started: false,
-          unread: 0,
-          lastPreview: "",
-          lastRole: "",
-          outputs: 0,
-          pinned: false,
-          agentRole: "",
-          locked: false,
-          terminal: false,
-          terminalLog: [],
-        };
-        setState((prev) =>
-          prev
-            ? { ...prev, pages: nextPages, sessions: [...prev.sessions, session], activePage: pageId }
-            : prev,
-        );
-        void sendMessage(session, text);
-      })();
+      // Vazgeçilirse kart oluşmaz ve mesaj gönderilmez.
+      const name = shorten(text.replace(/\s+/g, " ").trim(), 46) || t("Yeni oturum");
+      const workdir = await resolveWorkdir(cwd, name);
+      const active = stateRef.current;
+      if (workdir === null || !active) return false;
+      const { pageId, pages: nextPages } = resolveBoardPage(active);
+      const onPage = active.sessions.filter((session) => session.page === pageId);
+      const spot = findFreeSpot(onPage, CARD_W, CARD_H);
+      const accents = ["violet", "cyan", "emerald", "amber", "rose"] as const;
+      const session: Session = {
+        id: uid(),
+        name,
+        cwd: workdir,
+        model,
+        permissionMode: active.settings.defaultPermissionMode,
+        accent: accents[onPage.length % accents.length],
+        page: pageId,
+        x: spot.x,
+        y: spot.y,
+        w: CARD_W,
+        h: CARD_H,
+        createdAt: now(),
+        lastActivity: now(),
+        status: "idle",
+        started: false,
+        unread: 0,
+        lastPreview: "",
+        lastRole: "",
+        outputs: 0,
+        pinned: false,
+        agentRole: "",
+        locked: false,
+        terminal: false,
+        terminalLog: [],
+      };
+      setState((prev) =>
+        prev
+          ? { ...prev, pages: nextPages, sessions: [...prev.sessions, session], activePage: pageId }
+          : prev,
+      );
+      void sendMessage(session, text);
+      return true;
     },
-    [createTerminalCard, ensureTrusted, rememberCwd, sendMessage, startCompany],
+    [createTerminalCard, rememberCwd, resolveWorkdir, sendMessage, startCompany],
   );
 
   /** Onay ekranındaki kararı çalışan Claude sürecine iletir. */
@@ -2166,6 +2222,52 @@ export default function App() {
     } catch (err) {
       showToast(t("Kart kaldırıldı, geçmiş silinemedi: {0}", { 0: String(err) }), "error");
     }
+  };
+
+  /** Kartı siler ya da (geçmişi koruyarak) arşivler. */
+  const finishRemoval = (session: Session, archive: boolean) => {
+    if (archive) removeSession(session);
+    else void purgeSession(session);
+  };
+
+  /**
+   * Silme/arşivleme isteğini karşılar. Sohbet uygulamanın açtığı bir
+   * worktree'deyse önce klasörün ne olacağı sorulur. Aynı worktree'yi
+   * kullanan başka kart varsa klasöre dokunulmaz ve soru sorulmaz.
+   */
+  const requestRemoval = async (session: Session, archive: boolean) => {
+    setDeleteTarget(null);
+    const current = stateRef.current;
+    if (!current || !session.cwd || isPortalSession(session, current.pages)) {
+      finishRemoval(session, archive);
+      return;
+    }
+    let status: WorktreeStatus | null = null;
+    try {
+      status = await api.worktreeStatus(session.cwd);
+    } catch (err) {
+      // Durum bilinmiyorsa worktree olduğu yerde bırakılır.
+      showToast(t("Worktree durumu okunamadı; klasör korundu: {0}", { 0: String(err) }), "error");
+      return finishRemoval(session, archive);
+    }
+    const sessions = stateRef.current?.sessions ?? [];
+    if (!status || worktreeInUse(sessions, session.id, status.path)) {
+      finishRemoval(session, archive);
+      return;
+    }
+    setWorktreeRemoval({ session, archive, status });
+  };
+
+  /** Süreci durdurup worktree'yi siler; başarısızsa kart panoda kalır. */
+  const removeWithWorktree = async () => {
+    if (!worktreeRemoval) return;
+    const { session, archive, status } = worktreeRemoval;
+    // Klasör açık süreçler kapanmadan silinemez.
+    if (runningRef.current.has(session.id)) await stopSession(session.id);
+    if (session.terminal) await api.terminalKill(session.id).catch(() => undefined);
+    await api.worktreeRemove(session.cwd, status.changed > 0);
+    setWorktreeRemoval(null);
+    finishRemoval(session, archive);
   };
 
   const duplicateSession = (session: Session) => {
@@ -2479,7 +2581,7 @@ export default function App() {
                   maxH={limits.maxH}
                   onRename={(name) => updateSession(placed.id, { name })}
                   onDuplicate={() => duplicateSession(placed)}
-                  onRemove={() => removeSession(placed)}
+                  onRemove={() => void requestRemoval(placed, true)}
                   onDelete={() => setDeleteTarget(placed)}
                   onOpenTerminal={() => openTerminal(placed)}
                   pages={pages}
@@ -2593,8 +2695,24 @@ export default function App() {
           session={deleteTarget}
           running={running.has(deleteTarget.id)}
           onClose={() => setDeleteTarget(null)}
-          onRemove={() => removeSession(deleteTarget)}
-          onDeleteAll={() => void purgeSession(deleteTarget)}
+          onRemove={() => void requestRemoval(deleteTarget, true)}
+          onDeleteAll={() => void requestRemoval(deleteTarget, false)}
+        />
+      ) : null}
+
+      {worktreeRemoval ? (
+        <WorktreeRemoveDialog
+          sessionName={worktreeRemoval.session.name}
+          status={worktreeRemoval.status}
+          archive={worktreeRemoval.archive}
+          running={running.has(worktreeRemoval.session.id)}
+          onClose={() => setWorktreeRemoval(null)}
+          onKeep={() => {
+            const { session, archive } = worktreeRemoval;
+            setWorktreeRemoval(null);
+            finishRemoval(session, archive);
+          }}
+          onRemove={removeWithWorktree}
         />
       ) : null}
 
@@ -2625,6 +2743,18 @@ export default function App() {
             const { resolve } = trustPrompt;
             setTrustPrompt(null);
             resolve(false);
+          }}
+        />
+      ) : null}
+
+      {worktreePrompt ? (
+        <WorktreePromptDialog
+          cwd={worktreePrompt.cwd}
+          name={worktreePrompt.name}
+          status={worktreePrompt.status}
+          onResolve={(cwd) => {
+            setWorktreePrompt(null);
+            worktreePrompt.resolve(cwd);
           }}
         />
       ) : null}

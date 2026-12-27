@@ -1243,6 +1243,29 @@ textarea {
   color: #fcd34d;
 }
 
+/* commit'lenmemiş dosya listesi (worktree pencereleri) */
+.worktree-files {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.worktree-env {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.worktree-env .mono {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 /* Güncelleme sonrası yenilikler penceresi */
 .release-body {
   display: flex;
