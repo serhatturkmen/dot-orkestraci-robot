@@ -97,6 +97,10 @@ npm run app:build  # paketleme
 - 📘 [Kullanım ve teknik kılavuz](docs/kilavuz.md): izin akışı, sağlayıcı ayarları, şirket portalı, kısayollar, sorun giderme
 - 🔄 [Güncelleme sistemi](docs/updates.md): imzalama, release akışı, güvenlik zinciri
 
+## Katkı
+
+`master` dalına doğrudan push kapalıdır. Depoyu fork'layıp bir pull request aç; CI kontrolleri geçtikten ve depo sahibi (@serhatturkmen) onayladıktan sonra birleştirilir. Yeni sürümleri de yalnızca depo sahibi yayınlar.
+
 ## Lisans
 
 [MIT Lisansı](LICENSE): açık kaynak; kullanması, değiştirmesi ve dağıtması serbesttir.
